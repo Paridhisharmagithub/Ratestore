@@ -13,5 +13,6 @@ async function shutdown() {
     process.exit(0);
   });
 }
+
 process.on("SIGINT", () => void shutdown());
 process.on("SIGTERM", () => void shutdown());
