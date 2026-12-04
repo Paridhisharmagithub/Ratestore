@@ -1,0 +1,27 @@
+import express from "express";
+import cors from "cors";
+import helmet from "helmet";
+import cookieParser from "cookie-parser";
+import rateLimit from "express-rate-limit";
+import { env } from "./config/env";
+import authRoutes from "./modules/auth/auth.routes";
+import adminRoutes from "./modules/admin/admin.routes";
+import storeRoutes from "./modules/stores/stores.routes";
+import ratingRoutes from "./modules/ratings/ratings.routes";
+import ownerRoutes from "./modules/owner/owner.routes";
+import { errorHandler, notFound } from "./middleware/error-handler";
+
+export const app = express();
+app.use(helmet());
+app.use(cors({ origin: env.frontendUrl, credentials: true }));
+app.use(express.json({ limit: "1mb" }));
+app.use(cookieParser());
+app.get("/api/v1/health", (_req, res) => res.json({ success: true, message: "RateStore API is healthy." }));
+app.use("/api/v1/auth/login", rateLimit({ windowMs: 15 * 60 * 1000, limit: 15, standardHeaders: true, legacyHeaders: false }));
+app.use("/api/v1/auth", authRoutes);
+app.use("/api/v1/admin", adminRoutes);
+app.use("/api/v1/stores", storeRoutes);
+app.use("/api/v1/ratings", ratingRoutes);
+app.use("/api/v1/owner", ownerRoutes);
+app.use(notFound);
+app.use(errorHandler);

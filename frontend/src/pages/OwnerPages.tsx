@@ -1,0 +1,20 @@
+import { useEffect, useState } from "react";
+import { Star, Users, Store as StoreIcon } from "lucide-react";
+import { api, errorMessage } from "../api/client";
+import { Alert, EmptyState, Loading, PageTitle, PaginationBar, SortHeader, StatCard, TableShell, Stars } from "../components/UI";
+import type { Pagination, Rating } from "../types";
+
+interface OwnerSummary { store: { id: string; name: string; email: string; address: string } | null; averageRating: number | null; totalRatings: number; }
+export function OwnerDashboard() {
+  const [summary, setSummary] = useState<OwnerSummary | null>(null); const [ratings, setRatings] = useState<Rating[]>([]); const [error, setError] = useState("");
+  useEffect(() => { Promise.all([api.get("/owner/dashboard"), api.get("/owner/ratings?limit=5&sortBy=createdAt&order=desc")]).then(([a,b]) => {setSummary(a.data.data);setRatings(b.data.data);}).catch((e) => setError(errorMessage(e))); }, []);
+  if (!summary && !error) return <Loading/>;
+  return <><PageTitle title="Store overview" description="See how customers are rating your store."/><Alert message={error}/>{summary && <><div className="stats-grid"><StatCard label="Average rating" value={summary.averageRating?.toFixed(2) ?? "—"} note="Across all submitted ratings" icon={<Star size={19}/>}/><StatCard label="Total ratings" value={summary.totalRatings} note="Customer submissions" icon={<Users size={19}/>}/><StatCard label="Your store" value={summary.store?.name ?? "Not assigned"} note={summary.store?.address ?? "Contact an administrator"} icon={<StoreIcon size={19}/>}/></div><div className="panel"><div className="panel-heading"><div><h2>Recent customer ratings</h2><p>{summary.store?.name ?? "Your store"}</p></div></div>{ratings.length ? <TableShell><thead><tr><th>Customer</th><th>Email</th><th>Rating</th><th>Submitted</th></tr></thead><tbody>{ratings.map((r) => <tr key={r.id}><td className="primary-cell">{r.user?.name}</td><td>{r.user?.email}</td><td><Stars value={r.rating}/></td><td>{new Date(r.createdAt).toLocaleDateString()}</td></tr>)}</tbody></TableShell> : <EmptyState title="No ratings yet" description="Customer ratings for your store will appear here."/>}</div></>}</>;
+}
+
+export function OwnerRatings() {
+  const [items, setItems] = useState<Rating[]>([]); const [pagination, setPagination] = useState<Pagination | null>(null); const [page, setPage] = useState(1); const [sortBy, setSortBy] = useState("createdAt"); const [order, setOrder] = useState<"asc"|"desc">("desc"); const [error, setError] = useState(""); const [loading, setLoading] = useState(true);
+  useEffect(() => { setLoading(true); api.get(`/owner/ratings?page=${page}&limit=10&sortBy=${sortBy}&order=${order}`).then((r) => {setItems(r.data.data);setPagination(r.data.pagination);}).catch((e) => setError(errorMessage(e))).finally(() => setLoading(false)); }, [page, sortBy, order]);
+  const sort = (field: string) => {setSortBy(field);setOrder((old) => sortBy === field && old === "asc" ? "desc" : "asc");};
+  return <><PageTitle title="Customer ratings" description="Customers who have submitted ratings for your store."/><Alert message={error}/><div className="panel">{loading ? <Loading/> : items.length ? <><TableShell><thead><tr><SortHeader label="Customer" field="name" sortBy={sortBy} order={order} onSort={sort}/><SortHeader label="Email" field="email" sortBy={sortBy} order={order} onSort={sort}/><SortHeader label="Rating" field="rating" sortBy={sortBy} order={order} onSort={sort}/><SortHeader label="Date submitted" field="createdAt" sortBy={sortBy} order={order} onSort={sort}/></tr></thead><tbody>{items.map((r) => <tr key={r.id}><td className="primary-cell">{r.user?.name}</td><td>{r.user?.email}</td><td><Stars value={r.rating}/></td><td>{new Date(r.createdAt).toLocaleDateString()}</td></tr>)}</tbody></TableShell><PaginationBar pagination={pagination} onChange={setPage}/></> : <EmptyState title="No customer ratings yet" description="Once a customer rates your store, their rating will be listed here."/>}</div></>;
+}

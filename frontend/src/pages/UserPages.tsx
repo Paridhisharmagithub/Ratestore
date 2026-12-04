@@ -1,0 +1,28 @@
+import { useEffect, useState } from "react";
+import { Search, Store as StoreIcon, Star, MapPin } from "lucide-react";
+import { api, errorMessage } from "../api/client";
+import { Alert, EmptyState, Loading, PageTitle, PaginationBar, Stars } from "../components/UI";
+import type { Pagination, Rating, Store } from "../types";
+
+export function UserStores() {
+  const [items, setItems] = useState<Store[]>([]); const [pagination, setPagination] = useState<Pagination | null>(null); const [search, setSearch] = useState(""); const [page, setPage] = useState(1); const [error, setError] = useState(""); const [loading, setLoading] = useState(true); const [selected, setSelected] = useState<Record<string, number>>({}); const [busyId, setBusyId] = useState(""); const [message, setMessage] = useState("");
+  const load = () => { setLoading(true); api.get(`/stores?search=${encodeURIComponent(search)}&page=${page}&limit=12&sortBy=name&order=asc`).then((r) => { setItems(r.data.data); setPagination(r.data.pagination); }).catch((e) => setError(errorMessage(e))).finally(() => setLoading(false)); };
+  useEffect(() => { load(); }, [search, page]);
+  const submitRating = async (store: Store) => {
+    const rating = selected[store.id] ?? store.userRating ?? 0; if (!rating) return;
+    setBusyId(store.id); setError(""); setMessage("");
+    try { if (store.userRatingId) await api.patch(`/ratings/${store.userRatingId}`, { rating }); else await api.post("/ratings", { storeId: store.id, rating }); setSelected((old) => ({ ...old, [store.id]: rating })); setMessage(`Your rating for ${store.name} has been saved.`); load(); }
+    catch (e) { setError(errorMessage(e)); } finally { setBusyId(""); }
+  };
+  return <><PageTitle title="Discover stores" description="Explore registered stores and share your experience."/><div className="toolbar"><div className="search-box search-wide"><Search size={17}/><input placeholder="Search by store name or address" value={search} onChange={(e) => {setPage(1);setSearch(e.target.value);}}/></div><span className="toolbar-hint">{pagination?.total ?? 0} stores</span></div><Alert message={error}/><Alert message={message} type="success"/>
+    {loading ? <Loading/> : items.length ? <div className="store-grid">{items.map((store) => <article className="store-card" key={store.id}><div className="store-card-top"><div className="store-icon"><StoreIcon size={21}/></div><span className="store-rating"><Star size={14} fill="currentColor"/>{store.overallRating ?? "New"}<small>({store.totalRatings})</small></span></div><h3>{store.name}</h3><p className="store-address"><MapPin size={14}/>{store.address}</p><div className="store-card-divider"/><div className="store-rating-row"><div><span className="mini-label">OVERALL RATING</span><div className="rating-summary"><Stars value={Math.round(store.overallRating ?? 0)}/><span>{store.overallRating?.toFixed(1) ?? "—"}</span></div></div><div className="your-rating"><span className="mini-label">YOUR RATING</span><strong>{store.userRating ? `${store.userRating}/5` : "Not rated"}</strong></div></div><div className="rate-action"><div><span className="mini-label">{store.userRating ? "UPDATE YOUR RATING" : "RATE THIS STORE"}</span><Stars interactive value={selected[store.id] ?? store.userRating ?? 0} onChange={(n) => setSelected((old) => ({ ...old, [store.id]: n }))}/></div><button className="btn btn-primary btn-small" disabled={busyId === store.id || !(selected[store.id] ?? store.userRating)} onClick={() => void submitRating(store)}>{busyId === store.id ? "Saving" : store.userRatingId ? "Update" : "Submit"}</button></div></article>)}</div> : <div className="panel"><EmptyState title="No stores found" description="Try another search term. New stores will appear here when registered."/></div>}
+    <PaginationBar pagination={pagination} onChange={setPage}/>
+  </>;
+}
+
+export function MyRatings() {
+  const [items, setItems] = useState<Rating[]>([]); const [pagination, setPagination] = useState<Pagination | null>(null); const [page, setPage] = useState(1); const [sort, setSort] = useState<"updatedAt"|"rating"|"name">("updatedAt"); const [order, setOrder] = useState<"asc"|"desc">("desc"); const [error, setError] = useState(""); const [loading, setLoading] = useState(true);
+  useEffect(() => { setLoading(true); api.get(`/ratings/my?page=${page}&limit=10&sortBy=${sort}&order=${order}`).then((r) => {setItems(r.data.data);setPagination(r.data.pagination);}).catch((e) => setError(errorMessage(e))).finally(() => setLoading(false)); }, [page, sort, order]);
+  const toggleSort = (field: "updatedAt"|"rating"|"name") => { if (sort === field) setOrder((v) => v === "asc" ? "desc" : "asc"); else {setSort(field);setOrder("asc");} };
+  return <><PageTitle title="My ratings" description="All the store ratings you've submitted."/><Alert message={error}/><div className="panel">{loading ? <Loading/> : items.length ? <><div className="table-wrap"><table><thead><tr><th><button className="sort-button" onClick={() => toggleSort("name")}>Store ↕</button></th><th>Address</th><th><button className="sort-button" onClick={() => toggleSort("rating")}>Your rating ↕</button></th><th><button className="sort-button" onClick={() => toggleSort("updatedAt")}>Last updated ↕</button></th></tr></thead><tbody>{items.map((r) => <tr key={r.id}><td className="primary-cell">{r.store?.name}</td><td className="muted-cell">{r.store?.address}</td><td><Stars value={r.rating}/></td><td>{new Date(r.updatedAt).toLocaleDateString()}</td></tr>)}</tbody></table></div><PaginationBar pagination={pagination} onChange={setPage}/></> : <EmptyState title="You haven't rated any stores yet" description="Browse stores and submit your first rating."/>}</div></>;
+}

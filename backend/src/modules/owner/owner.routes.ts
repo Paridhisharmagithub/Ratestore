@@ -1,0 +1,10 @@
+import { Router } from "express";
+import { Role } from "@prisma/client";
+import { authenticate, authorize } from "../../middleware/auth";
+import { asyncHandler } from "../../utils/async-handler";
+import * as controller from "./owner.controller";
+const router = Router();
+router.use(authenticate, authorize(Role.STORE_OWNER));
+router.get("/dashboard", asyncHandler(controller.dashboard));
+router.get("/ratings", asyncHandler(controller.ratings));
+export default router;

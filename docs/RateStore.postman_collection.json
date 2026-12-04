@@ -1,0 +1,57 @@
+{
+  "info": {
+    "_postman_id": "98d12480-9231-4a72-9b6d-8a0cce330002",
+    "name": "RateStore API",
+    "description": "Local API collection for the RateStore role-based store rating platform. Login stores the HTTP-only cookie automatically in Postman; use the same localhost host for subsequent authenticated requests.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:5000/api/v1" },
+    { "key": "userId", "value": "replace-with-user-uuid" },
+    { "key": "storeId", "value": "replace-with-store-uuid" },
+    { "key": "ratingId", "value": "replace-with-rating-uuid" },
+    { "key": "ownerId", "value": "replace-with-store-owner-uuid" }
+  ],
+  "item": [
+    {
+      "name": "Health & Authentication",
+      "item": [
+        { "name": "Health check", "request": { "method": "GET", "url": "{{baseUrl}}/health" } },
+        { "name": "Sign up normal user", "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"name\": \"Alexandra Catherine Johnson\",\n  \"email\": \"alexandra@example.com\",\n  \"address\": \"12 Example Road, Example City\",\n  \"password\": \"Password!23\"\n}" }, "url": "{{baseUrl}}/auth/signup" } },
+        { "name": "Login (Admin example)", "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"email\": \"admin@ratestore.local\",\n  \"password\": \"ChangeMe!123\"\n}" }, "url": "{{baseUrl}}/auth/login" } },
+        { "name": "Current user", "request": { "method": "GET", "url": "{{baseUrl}}/auth/me" } },
+        { "name": "Change password", "request": { "method": "PATCH", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"currentPassword\": \"Password!23\",\n  \"newPassword\": \"NewPass!456\"\n}" }, "url": "{{baseUrl}}/auth/change-password" } },
+        { "name": "Logout", "request": { "method": "POST", "url": "{{baseUrl}}/auth/logout" } }
+      ]
+    },
+    {
+      "name": "Administrator (login as ADMIN first)",
+      "item": [
+        { "name": "Dashboard statistics", "request": { "method": "GET", "url": "{{baseUrl}}/admin/dashboard/stats" } },
+        { "name": "List users", "request": { "method": "GET", "url": "{{baseUrl}}/admin/users?search=&role=&page=1&limit=10&sortBy=name&order=asc" } },
+        { "name": "Create Store Owner user", "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"name\": \"Taylor Morgan Store Ownership\",\n  \"email\": \"owner@example.com\",\n  \"address\": \"25 Main Road, Example City\",\n  \"password\": \"OwnerPass!23\",\n  \"role\": \"STORE_OWNER\"\n}" }, "url": "{{baseUrl}}/admin/users" } },
+        { "name": "Get user detail", "request": { "method": "GET", "url": "{{baseUrl}}/admin/users/{{userId}}" } },
+        { "name": "List stores", "request": { "method": "GET", "url": "{{baseUrl}}/admin/stores?search=&page=1&limit=10&sortBy=name&order=asc" } },
+        { "name": "Create store and assign owner", "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"name\": \"Central Market Store\",\n  \"email\": \"hello@centralmarket.example\",\n  \"address\": \"45 Market Street, Example City\",\n  \"ownerId\": \"{{ownerId}}\"\n}" }, "url": "{{baseUrl}}/admin/stores" } },
+        { "name": "Get store detail", "request": { "method": "GET", "url": "{{baseUrl}}/admin/stores/{{storeId}}" } }
+      ]
+    },
+    {
+      "name": "Normal user (login as USER first)",
+      "item": [
+        { "name": "Browse/search stores", "request": { "method": "GET", "url": "{{baseUrl}}/stores?search=&page=1&limit=12&sortBy=name&order=asc" } },
+        { "name": "Get a store", "request": { "method": "GET", "url": "{{baseUrl}}/stores/{{storeId}}" } },
+        { "name": "Submit rating", "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"storeId\": \"{{storeId}}\",\n  \"rating\": 5\n}" }, "url": "{{baseUrl}}/ratings" } },
+        { "name": "Update rating", "request": { "method": "PATCH", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"rating\": 4\n}" }, "url": "{{baseUrl}}/ratings/{{ratingId}}" } },
+        { "name": "My ratings", "request": { "method": "GET", "url": "{{baseUrl}}/ratings/my?page=1&limit=10&sortBy=updatedAt&order=desc" } }
+      ]
+    },
+    {
+      "name": "Store owner (login as STORE_OWNER first)",
+      "item": [
+        { "name": "Owner dashboard", "request": { "method": "GET", "url": "{{baseUrl}}/owner/dashboard" } },
+        { "name": "Customer ratings", "request": { "method": "GET", "url": "{{baseUrl}}/owner/ratings?page=1&limit=10&sortBy=createdAt&order=desc" } }
+      ]
+    }
+  ]
+}

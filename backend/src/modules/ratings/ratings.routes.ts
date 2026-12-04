@@ -1,0 +1,13 @@
+import { Router } from "express";
+import { Role } from "@prisma/client";
+import { authenticate, authorize } from "../../middleware/auth";
+import { validateBody } from "../../middleware/validate";
+import { asyncHandler } from "../../utils/async-handler";
+import { createRatingSchema, updateRatingSchema } from "./ratings.schemas";
+import * as controller from "./ratings.controller";
+const router = Router();
+router.use(authenticate, authorize(Role.USER));
+router.get("/my", asyncHandler(controller.myRatings));
+router.post("/", validateBody(createRatingSchema), asyncHandler(controller.createRating));
+router.patch("/:id", validateBody(updateRatingSchema), asyncHandler(controller.updateRating));
+export default router;
