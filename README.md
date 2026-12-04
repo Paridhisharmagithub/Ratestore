@@ -1,207 +1,281 @@
-# RateStore — Full-Stack Store Rating Platform
+# RateStore — Store Rating Platform
 
-RateStore is a role-based store rating application built for the FullStack Intern Coding Challenge.
+A full-stack, role-based web application for discovering stores and submitting ratings. The platform provides separate functionality for System Administrators, Normal Users, and Store Owners through one shared authentication system.
 
-## Stack
+Built for the **FullStack Intern Coding Challenge**.
 
-- **Frontend:** React 18, TypeScript, Vite, React Router, Axios, Lucide icons, custom responsive CSS
-- **Backend:** Node.js, Express 4, TypeScript, Zod
-- **Database:** PostgreSQL with Prisma ORM and SQL migrations
-- **Authentication:** JWT in an HTTP-only cookie, bcrypt password hashing, role-based access control
+## Contents
 
-There are no paid or third-party business APIs. The frontend calls the Express REST API included in this repository. PostgreSQL runs locally or in Docker. A local JWT secret is configured in the backend environment file.
+- [Features](#features)
+- [Technology stack](#technology-stack)
+- [Architecture](#architecture)
+- [Database design](#database-design)
+- [Requirements](#requirements)
+- [Run locally](#run-locally)
+- [Default administrator account](#default-administrator-account)
+- [API reference](#api-reference)
+- [Validation and business rules](#validation-and-business-rules)
+- [Postman collection](#postman-collection)
+- [Project structure](#project-structure)
+- [Implementation notes](#implementation-notes)
 
-## Features included
+## Features
 
-### System administrator
-- Dashboard statistics: total users, stores and ratings
-- Create normal users, administrators and store owners
-- Create stores and optionally assign an existing, unassigned store owner
-- Browse/search/filter/paginate users and stores
-- Sort user and store tables by supported fields
-- View user detail and, for store owners, their store's average rating and rating count
+### System Administrator
 
-### Normal user
-- Self-registration and login
-- Browse and search stores by name/address
-- View overall rating and their own submitted rating
-- Submit one rating per store and update it later
-- View their rating history
-- Change password
+- View dashboard statistics: total users, stores, and submitted ratings.
+- Create Normal User, Administrator, and Store Owner accounts.
+- Create stores and optionally assign an existing Store Owner.
+- View and search users and stores.
+- Filter users by role.
+- Sort and paginate user and store listings.
+- View user details, including the assigned store's rating summary for Store Owners.
 
-### Store owner
-- Login using the shared login page
-- View assigned store, average rating and total rating count
-- View customer names, emails, ratings and submission dates for their own store only
-- Change password
+### Normal User
 
-### Validation and security
-- Name: 20–60 characters
-- Address: required, maximum 400 characters
-- Password: 8–16 characters, at least one uppercase letter and one special character
-- Email: standard email validation and unique database constraint
-- Rating: integer from 1 to 5, also enforced with a PostgreSQL CHECK constraint
-- One rating per user/store pair using a composite unique constraint
-- Passwords stored as bcrypt hashes
-- JWT stored in an HTTP-only cookie; backend routes enforce roles
-- Login rate limiting, Helmet headers, CORS allowlist and centralized error handling
-- Pagination and whitelisted sorting/filtering on backend listing APIs
+- Register through the public signup page and log in through the shared login page.
+- Browse and search stores by name or address.
+- View each store's overall rating and their own submitted rating.
+- Submit one rating per store and update that rating later.
+- View their rating history.
+- Change their password.
+
+### Store Owner
+
+- Log in through the shared login page.
+- View their assigned store's average rating and total rating count.
+- View the customers who rated their store, including customer name, email, rating, and submission date.
+- Sort and paginate the customer rating list.
+- Change their password.
+
+### Shared functionality
+
+- Role-based dashboards and backend authorization.
+- Form validation on the frontend and backend.
+- Responsive dashboard layout.
+- Search, filtering, sorting, and pagination for supported listings.
+
+## Technology stack
+
+| Layer | Technology |
+|---|---|
+| Frontend | React 18, TypeScript, Vite, React Router, Axios, Lucide React |
+| Styling | Responsive custom CSS |
+| Backend | Node.js, Express 4, TypeScript |
+| Validation | Zod |
+| Database | PostgreSQL |
+| ORM and migrations | Prisma |
+| Authentication | JWT in an HTTP-only cookie |
+| Password hashing | bcryptjs |
+| API testing | Postman collection included |
+
+The application uses its own Express REST API. **No paid service, third-party business API, or external API key is required.** PostgreSQL can run locally or in Docker.
+
+## Architecture
+
+The frontend communicates with the Express backend over REST. The backend validates requests, authenticates the current user, checks role permissions, applies business rules, and accesses PostgreSQL through Prisma.
+
+```text
+React + TypeScript frontend
+          |
+          | HTTP requests (HTTP-only session cookie)
+          v
+Express + TypeScript REST API
+          |
+          +-- Authentication and role middleware
+          +-- Request validation (Zod)
+          +-- Controllers and business logic
+          |
+          v
+       Prisma ORM
+          |
+          v
+      PostgreSQL
+```
+
+### Authentication and authorization
+
+- All roles use the same login endpoint.
+- Login sets a JWT in an HTTP-only cookie named `ratestore_token`.
+- The browser sends the cookie with API requests; the frontend Axios client is configured with `withCredentials: true`.
+- Backend middleware verifies the session and checks the user's role before protected operations.
+- Public signup always creates a `USER` account. A user cannot select or grant themselves an administrator or store-owner role.
+
+## Database design
+
+The database has three main models:
+
+| Model | Purpose | Important fields and relationships |
+|---|---|---|
+| `User` | Stores all platform accounts | `id`, `name`, `email`, `password`, `address`, `role` |
+| `Store` | Stores registered stores | `id`, `name`, `email`, `address`, optional `ownerId` referencing `User` |
+| `Rating` | Stores user ratings | `id`, `userId`, `storeId`, `rating`, timestamps |
+
+Key database rules:
+
+- User email addresses are unique.
+- A rating must be an integer from 1 to 5. This is validated by the API and a PostgreSQL `CHECK` constraint.
+- A user can have only one rating per store. A composite unique constraint enforces this rule.
+- Foreign keys maintain the relationships between users, stores, and ratings.
+- A store can have at most one assigned owner, and an owner can be assigned to at most one store in this implementation.
+- Overall store ratings are calculated from submitted ratings; an average is not maintained as a separate manually updated value.
+
+The Prisma schema is in `backend/prisma/schema.prisma`. The initial SQL migration is in `backend/prisma/migrations/`.
 
 ## Requirements
 
-- Node.js 20.0+ (Node 20 LTS recommended)
-- npm 10+
-- PostgreSQL 14+ **or** Docker Desktop with Docker Compose
+- Node.js 20 or newer (Node.js 20 LTS or a current LTS release recommended).
+- npm 10 or newer.
+- One of:
+  - PostgreSQL 14 or newer, or
+  - Docker Desktop with Docker Compose.
 
-## 1. Start PostgreSQL
+You do not need to configure Windows system environment variables. The backend reads its local settings from `backend/.env`, a text file created from the included example.
 
-### Option A — local PostgreSQL
+## Run locally
 
-Create a database named `ratestore_db` in pgAdmin or `psql`:
+### 1. Get the project
 
-```sql
-CREATE DATABASE ratestore_db;
-```
+Clone the repository or download the project ZIP, then open the project folder in a terminal.
 
-### Option B — Docker
+### 2. Start PostgreSQL
 
-From the project root:
+Choose **one** option.
+
+#### Option A — Docker (quickest setup)
+
+From the project root, run:
 
 ```bash
 docker compose up -d db
 ```
 
-Docker exposes PostgreSQL on `localhost:5432` with:
+The included Docker Compose file starts PostgreSQL with these local-development settings:
 
-- Database: `ratestore_db`
-- User: `postgres`
-- Password: `postgres`
+| Setting | Value |
+|---|---|
+| Host | `localhost` |
+| Port | `5432` |
+| Database | `ratestore_db` |
+| Username | `postgres` |
+| Password | `postgres` |
 
-Do not use these example credentials for a production deployment.
+These example credentials are only for local development. Do not use them for a public deployment.
 
-## 2. Configure the backend
+#### Option B — Existing local PostgreSQL installation
 
-```bash
-cd backend
+Create a database named `ratestore_db` using pgAdmin or `psql`:
+
+```sql
+CREATE DATABASE ratestore_db;
 ```
 
-Copy `.env.example` to `.env` and update `DATABASE_URL` and `JWT_SECRET`.
+Use your local PostgreSQL username and password in the connection string in the next step.
 
-PowerShell:
+### 3. Configure and start the backend
+
+Open a terminal in the project root and run:
 
 ```powershell
+cd backend
 Copy-Item .env.example .env
 ```
 
-Example local connection string:
+Open `backend/.env` in a text editor. Set `DATABASE_URL` for the PostgreSQL option you selected and set a private `JWT_SECRET` with at least 32 characters.
+
+For the Docker setup above, use:
 
 ```env
-DATABASE_URL="postgresql://postgres:YOUR_PASSWORD@localhost:5432/ratestore_db?schema=public"
-JWT_SECRET="replace-this-with-a-long-random-secret-at-least-32-characters"
+DATABASE_URL="postgresql://postgres:postgres@localhost:5432/ratestore_db?schema=public"
+JWT_SECRET="replace-this-with-a-private-random-secret-at-least-32-characters"
 ```
 
-Install dependencies and create the database schema:
+For an existing local PostgreSQL installation, replace the username and password in `DATABASE_URL` with your own database credentials.
+
+You can generate a random secret with Node.js:
+
+```bash
+node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+```
+
+Copy the generated value into `JWT_SECRET` in `backend/.env`.
+
+Install the backend dependencies, generate the Prisma client, apply the checked-in migration, and create the initial administrator:
 
 ```bash
 npm install
 npm run db:generate
 npm run db:deploy
-```
-
-For first-time development, this also works:
-
-```bash
-npm run db:migrate -- --name init
-```
-
-The repository includes an initial SQL migration. `npm run db:deploy` applies it without creating a new migration.
-
-## 3. Create the first administrator
-
-Set the `SEED_ADMIN_*` values in `backend/.env`. The example values in `.env.example` create:
-
-- Email: `admin@ratestore.local`
-- Password: `ChangeMe!123`
-
-These are local development credentials only. Change them before sharing or deploying the application.
-
-Run:
-
-```bash
 npm run db:seed
 ```
 
-The seed script hashes the password and creates/updates the administrator. It never stores the password as plain text.
-
-## 4. Run the backend
-
-From `backend/`:
+Start the backend:
 
 ```bash
 npm run dev
 ```
 
-Backend: `http://localhost:5000`
+The backend runs at `http://localhost:5000`.
 
-Health check: `http://localhost:5000/api/v1/health`
+API health check: `http://localhost:5000/api/v1/health`
 
-## 5. Run the frontend
+> **Note:** `npm run db:deploy` applies the migration already included in this repository. You do not need to create a new migration for the initial setup.
 
-Open a second terminal:
+### 4. Start the frontend
 
-```bash
-cd frontend
-```
-
-PowerShell:
+Open a second terminal in the project root:
 
 ```powershell
-Copy-Item .env.example .env
-```
-
-Install and run:
-
-```bash
+cd frontend
 npm install
 npm run dev
 ```
 
-Frontend: `http://localhost:5173`
+Open `http://localhost:5173` in your browser.
 
-The frontend's `.env` defaults to `http://localhost:5000/api/v1`. If your backend runs elsewhere, update `VITE_API_URL`.
+The frontend already defaults to `http://localhost:5000/api/v1`, so you do not need a frontend `.env` file for the default local setup. If the backend runs at a different URL, create `frontend/.env` from `frontend/.env.example` and update `VITE_API_URL`.
 
-## 6. First login and application walkthrough
+### 5. Verify the application
 
-1. Open `http://localhost:5173`.
-2. Sign in using the seeded administrator credentials.
-3. In **Add user**, create a store owner. Use a name of at least 20 characters and a password that meets the validation rule.
-4. In **Add store**, assign that Store Owner to the new store.
-5. Create a normal user from the public **Sign up** page (or create one from the Admin panel).
-6. Sign in as the normal user, open **Discover stores**, select 1–5 stars, and submit a rating.
-7. Change the rating to test the update flow.
-8. Sign in as the store owner to see the average rating and customer rating list.
-9. Sign in as admin to inspect dashboard statistics and listing filters/sorting.
+1. Log in with the seeded administrator account shown below.
+2. In the Admin dashboard, create a Store Owner account.
+3. Create a store and assign that Store Owner to it.
+4. Register a Normal User through the public signup page, or create one from the Admin dashboard.
+5. Log in as the Normal User, browse stores, submit a rating, and update it.
+6. Log in as the Store Owner and verify the store's average rating and customer rating list.
+7. Log in as Admin and verify dashboard statistics, user/store listings, filters, sorting, and pagination.
 
-The role is read from the authenticated account. Normal public sign-up always creates a `USER`; users cannot self-select administrator or store-owner privileges.
+## Default administrator account
+
+The backend `.env.example` includes local seed defaults:
+
+| Field | Development value |
+|---|---|
+| Email | `admin@ratestore.local` |
+| Password | `ChangeMe!123` |
+
+The seed script reads `SEED_ADMIN_NAME`, `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD`, and `SEED_ADMIN_ADDRESS` from `backend/.env`. It hashes the password before storing it.
+
+Change the seed password in `backend/.env` before sharing the application or deploying it. Running the seed script again updates the seeded administrator to the values currently configured in that file.
 
 ## API reference
 
 Base URL: `http://localhost:5000/api/v1`
 
-All authenticated endpoints use the HTTP-only `ratestore_token` cookie. The browser client is configured with `withCredentials: true`.
+Authenticated endpoints use the `ratestore_token` HTTP-only cookie set by the login endpoint. The browser client sends credentials automatically.
 
 ### Health and authentication
 
-| Method | Endpoint | Access | Purpose |
+| Method | Endpoint | Access | Description |
 |---|---|---|---|
-| GET | `/health` | Public | API health check |
-| POST | `/auth/signup` | Public | Register a normal user |
-| POST | `/auth/login` | Public | Shared login for all roles |
-| POST | `/auth/logout` | Public/session | Clear session cookie |
-| GET | `/auth/me` | Authenticated | Current user and role |
-| PATCH | `/auth/change-password` | Authenticated | Change current password |
+| `GET` | `/health` | Public | API health check |
+| `POST` | `/auth/signup` | Public | Register a Normal User |
+| `POST` | `/auth/login` | Public | Shared login for all roles |
+| `POST` | `/auth/logout` | Public; clears cookie | Log out in the current browser |
+| `GET` | `/auth/me` | Authenticated | Get the current account and role |
+| `PATCH` | `/auth/change-password` | Authenticated | Change the current user's password |
 
-Signup body:
+Signup request body:
 
 ```json
 {
@@ -212,42 +286,45 @@ Signup body:
 }
 ```
 
-Login body:
+Login request body:
 
 ```json
-{ "email": "admin@ratestore.local", "password": "ChangeMe!123" }
+{
+  "email": "admin@ratestore.local",
+  "password": "ChangeMe!123"
+}
 ```
 
-Change password body:
+Change-password request body:
 
 ```json
-{ "currentPassword": "Password!23", "newPassword": "NewPass!456" }
+{
+  "currentPassword": "Password!23",
+  "newPassword": "NewPass!456"
+}
 ```
 
 ### Administrator endpoints
 
-All require `ADMIN` role.
+All administrator endpoints require the `ADMIN` role.
 
-| Method | Endpoint | Purpose |
+| Method | Endpoint | Description |
 |---|---|---|
-| GET | `/admin/dashboard/stats` | Total users, stores and ratings |
-| GET | `/admin/users` | List users with search/filter/sort/pagination |
-| POST | `/admin/users` | Create an account with a selected role |
-| GET | `/admin/users/:id` | View user details and owner rating summary |
-| GET | `/admin/stores` | List stores with search/sort/pagination |
-| POST | `/admin/stores` | Create a store and optionally assign an owner |
-| GET | `/admin/stores/:id` | View store details and rating summary |
+| `GET` | `/admin/dashboard/stats` | Total users, stores, and ratings |
+| `GET` | `/admin/users` | List users with search, role filter, sorting, and pagination |
+| `POST` | `/admin/users` | Create a user with a selected role |
+| `GET` | `/admin/users/:id` | Get user details and Store Owner rating summary |
+| `GET` | `/admin/stores` | List stores with search, sorting, and pagination |
+| `POST` | `/admin/stores` | Create a store and optionally assign an owner |
+| `GET` | `/admin/stores/:id` | Get store details and rating summary |
 
-List query parameters:
+Example users query:
 
-- `search`: searches name, email and address for users; name, email and address for admin stores
-- `role`: `ADMIN`, `USER` or `STORE_OWNER` (users endpoint)
-- `page`: 1-based page number
-- `limit`: page size, maximum 100
-- `sortBy`: users: `name`, `email`, `address`, `role`, `createdAt`; stores: `name`, `email`, `address`, `createdAt`
-- `order`: `asc` or `desc`
+```http
+GET /admin/users?search=alex&role=USER&page=1&limit=10&sortBy=name&order=asc
+```
 
-Create user body:
+Example create-user body:
 
 ```json
 {
@@ -259,7 +336,7 @@ Create user body:
 }
 ```
 
-Create store body:
+Example create-store body:
 
 ```json
 {
@@ -270,103 +347,145 @@ Create store body:
 }
 ```
 
-### Normal-user endpoints
+### Normal User endpoints
 
-All require `USER` role.
+All store-browsing and rating endpoints below require the `USER` role.
 
-| Method | Endpoint | Purpose |
+| Method | Endpoint | Description |
 |---|---|---|
-| GET | `/stores` | Browse/search stores and current user's rating |
-| GET | `/stores/:id` | Get one store and current user's rating |
-| GET | `/ratings/my` | View own rating history |
-| POST | `/ratings` | Submit a rating |
-| PATCH | `/ratings/:id` | Update own rating |
+| `GET` | `/stores` | Browse/search stores and view the current user's rating |
+| `GET` | `/stores/:id` | Get one store and the current user's rating |
+| `GET` | `/ratings/my` | View the current user's rating history |
+| `POST` | `/ratings` | Submit a rating |
+| `PATCH` | `/ratings/:id` | Update the current user's rating |
 
-Store list query: `search`, `page`, `limit`, `sortBy` (`name`, `email`, `address`, `createdAt`), `order`.
+Example store query:
 
-Submit rating body:
-
-```json
-{ "storeId": "store-uuid", "rating": 5 }
+```http
+GET /stores?search=market&page=1&limit=12&sortBy=name&order=asc
 ```
 
-Update rating body:
+Submit-rating body:
 
 ```json
-{ "rating": 4 }
+{
+  "storeId": "store-uuid",
+  "rating": 5
+}
 ```
 
-A duplicate `POST` for the same user/store pair returns HTTP 409. Use `PATCH` to modify the existing rating. The `/ratings/my` listing supports pagination and sorting by `updatedAt`, `rating`, or store `name`.
+Update-rating body:
 
-### Store-owner endpoints
+```json
+{
+  "rating": 4
+}
+```
 
-All require `STORE_OWNER` role. The server finds the store using the authenticated owner ID; clients cannot choose another store's ID.
+A user can submit only one rating for a given store. A repeated `POST` for the same user/store pair returns `409 Conflict`; use `PATCH` with the existing rating ID to update it.
 
-| Method | Endpoint | Purpose |
+### Store Owner endpoints
+
+All Store Owner endpoints require the `STORE_OWNER` role. The backend identifies the owner's store from the authenticated account; the client cannot request another owner's store data.
+
+| Method | Endpoint | Description |
 |---|---|---|
-| GET | `/owner/dashboard` | Own store, average rating and count |
-| GET | `/owner/ratings` | Customers and ratings for own store |
+| `GET` | `/owner/dashboard` | Assigned store, average rating, and rating count |
+| `GET` | `/owner/ratings` | Customers and ratings for the owner's store |
 
-Owner ratings query: `page`, `limit`, `sortBy` (`createdAt`, `updatedAt`, `rating`, `name`, `email`), `order`.
+If no store is assigned, the dashboard returns an empty store result and zero ratings.
 
-### Response conventions
+### Common query parameters
 
-Success:
+| Parameter | Description |
+|---|---|
+| `search` | Search supported name/address/email fields for the relevant listing |
+| `role` | Filter Admin users by `ADMIN`, `USER`, or `STORE_OWNER` |
+| `page` | 1-based page number; defaults to `1` |
+| `limit` | Page size; defaults to `10` and is capped at `100` |
+| `sortBy` | Sort field supported by the relevant endpoint |
+| `order` | `asc` or `desc` |
+
+Each endpoint supports only its documented search and sort fields. Unsupported sort fields fall back to the endpoint's default field.
+
+### Response format
+
+Successful responses use this general format:
 
 ```json
 {
   "success": true,
-  "message": "Optional human-readable message",
+  "message": "Optional message",
   "data": {}
 }
 ```
 
-Errors:
+Errors use:
 
 ```json
-{ "success": false, "message": "A useful error message" }
+{
+  "success": false,
+  "message": "A useful error message"
+}
 ```
 
-Paginated list endpoints return `data` as an array plus a `pagination` object containing `page`, `limit`, `total`, and `totalPages`.
+Paginated list responses include a `pagination` object with `page`, `limit`, `total`, and `totalPages`.
 
-## Test the API with Postman
+## Validation and business rules
 
-Import `docs/RateStore.postman_collection.json` and `docs/RateStore_Local.postman_environment.json` into Postman, then select the **RateStore Local** environment. The collection contains example requests for public auth, administrator, normal-user and store-owner endpoints. Postman should retain the `ratestore_token` cookie after login. Log out or switch accounts when testing a different role. Replace the `ownerId`, `storeId`, `ratingId` and `userId` variables with IDs returned by your own API responses.
+| Field | Rule |
+|---|---|
+| User name | 20–60 characters |
+| Address | Required; maximum 400 characters |
+| Password | 8–16 characters, at least one uppercase letter and one special character |
+| Email | Valid email format; stored in lowercase; unique for users |
+| Rating | Integer from 1 to 5 |
+| Store name | 2–120 characters |
+
+The user-name constraint follows the coding challenge. Store names use a separate 2–120 character validation.
+
+The backend applies validation independently of the frontend. Passwords are stored as bcrypt hashes, and role permissions are checked on protected backend routes. Login requests are rate-limited; Helmet security headers and a configured frontend-origin CORS policy are enabled.
+
+## Postman collection
+
+The repository includes:
+
+- `docs/RateStore.postman_collection.json`
+- `docs/RateStore_Local.postman_environment.json`
+
+Import both files into Postman, select the **RateStore Local** environment, and run the requests. The collection includes examples for authentication, Administrator, Normal User, and Store Owner endpoints. Log in as the relevant role before testing its protected endpoints. Postman uses the login cookie for subsequent requests; replace example IDs with IDs returned by your own API responses when needed.
 
 ## Project structure
 
 ```text
-ratestore-project/
+RateStore/
 ├── backend/
-│   ├── prisma/                 # Schema, SQL migration and admin seed
+│   ├── prisma/
+│   │   ├── migrations/       # Initial PostgreSQL migration
+│   │   ├── schema.prisma     # Database models and relations
+│   │   └── seed.ts           # Initial administrator seed
 │   └── src/
-│       ├── config/             # Environment configuration
-│       ├── lib/                # Prisma client
-│       ├── middleware/         # Authentication, roles, validation, errors
-│       ├── modules/            # Auth, admin, stores, ratings, owner
-│       └── utils/              # Helpers and shared validation
+│       ├── config/           # Environment configuration
+│       ├── lib/              # Prisma client
+│       ├── middleware/       # Authentication, roles, validation, errors
+│       ├── modules/          # Auth, admin, stores, ratings, owner
+│       └── utils/            # Shared helpers and validation
 ├── frontend/
 │   └── src/
-│       ├── api/                # Axios client
-│       ├── components/         # Reusable UI components
-│       ├── context/            # Authentication context
-│       ├── layouts/            # Shared dashboard layout
-│       ├── pages/              # Auth and role dashboards
-│       └── types/              # Shared frontend types
+│       ├── api/              # Axios API client
+│       ├── components/       # Reusable UI components
+│       ├── context/          # Authentication context
+│       ├── layouts/          # Shared dashboard layout
+│       ├── pages/            # Auth and role-specific pages
+│       └── types/            # Frontend types
 ├── docs/                     # Postman collection and environment
-├── docker-compose.yml
+├── docker-compose.yml        # Local PostgreSQL service
 └── README.md
 ```
 
-## Important implementation notes / next improvements
+## Implementation notes
 
-This is a local-development challenge implementation, not a production deployment as-is. Before production:
-
-1. Use HTTPS and set secure cookie settings; configure a proper domain and CORS allowlist.
-2. Add CSRF protection for cookie-authenticated state-changing requests.
-3. Add automated backend tests (Jest/Vitest + Supertest) and frontend tests.
-4. Add structured logging, monitoring, backups and deployment secrets management.
-5. Consider refresh-session rotation, session revocation and account recovery.
-6. Review retention/deletion requirements for customer data.
-
-The assignment does not require store images, email notifications, payments, maps, or a third-party rating service, so those are intentionally not included.
+- This repository is intended for local evaluation of the coding challenge. It is not a production deployment configuration.
+- The Docker Compose PostgreSQL credentials and seeded administrator credentials are development examples. Change them before any public deployment.
+- Before production use, configure HTTPS, production cookie settings, secure secret management, CSRF protection appropriate to the cookie-authentication setup, database backups, and automated tests.
+- Store images, maps, payments, email notifications, and external rating services are outside the scope of this challenge and are not included.
